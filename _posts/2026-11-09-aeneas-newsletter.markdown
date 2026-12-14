@@ -103,40 +103,65 @@ of November 2026. From now on we'll go back to monthly updates.
 ## Aeneas
 
 **Symbolic execution and translation**
-* @sonmarcho reworked joins and the translation of loops, and added support for nested shared borrows in signatures, nested borrows in loops and mutable borrows inside shared borrows; if a join fails, the code after a `match` is duplicated instead of failing;
-* @sonmarcho added support for `dyn` traits, function pointers and the built-in `Fn*` impls, closures, stateful globals, `'static` references and the `'static` region, loops in constants, the `Never` type and raw pointers, enums without variants, and preliminary support for higher-ranked trait bounds and `println!`. Drops are currently evaluated as no-ops, proper support is on its way;
-* Loops are extracted as a `loop` combinator over separate loop-body definitions, with `-loops-to-rec` to keep the old recursive functions (@sonmarcho);
-* `cfg`-dependent code can be extracted for several targets at once (@sonmarcho);
+* @sonmarcho significantly reworked the translation and in particular the joins
+  for control-flow branching and loops. Aeneas also now has support for nested (shared) borrows.
+* @sonmarcho added support for function pointers and closures, and basic support for `dyn`
+  traits
+* `static` regions are now supported
+* Loops are extracted as a `loop` combinator over separate loop-body definitions, with
+  option `-loops-to-rec` to keep the old recursive functions (@sonmarcho);
+* Aeneas leverages Charon's multi-target extraction to extract a model that is valid
+  for several compilation targets
 * Promoted constants are now inlined in the pure micro-passes instead of in LLBC;
-* @maximebuyse added non-short-circuiting boolean operators; @EschericHya added `match` on `char`.
 
 **Extraction and tooling**
-* Translation runs in parallel by default, with a progress bar and timing diagnostics, and the interpreter is faster (@sonmarcho);
-* Name generation and escaping of Lean keywords were improved (@sonmarcho, @oliver-butterley);
-* New CLI options: `-max-heartbeats`, `-max-recdepth`, `-feature-gates` and `-warnings-as-errors` (@sonmarcho), `-filter-trait-methods` (@mpenciak), and `-emit-json`, which writes a mapping from Rust to Lean alongside the output (@oliver-butterley);
-* Generated comments are now docstrings, including the Rust visibility (@oliver-butterley);
-* `#[verify::test]` lets Rust unit tests be translated and checked, and many failures are now recoverable or reported as warnings (@sonmarcho);
+* Translation runs in parallel by default, with a progress bar and timing diagnostics, and
+  the interpreter is significantly faster (@sonmarcho); we're still working on improving
+  the performance of the translation, and welcome any issues pointing at inefficiencies
+* Name generation and escaping of Lean keywords were improved (@sonmarcho,
+  @oliver-butterley);
+* Many more CLI options allow tweaking the generated Lean (e.g.,
+  `-max-heartbeats`, `-max-recdepth`, etc.)
+  (@mpenciak, @sonmarcho)
+* Option `-emit-json` allows generating a json file that contains information about
+  the extracted crate
+* Generated comments are now docstrings, including the Rust visibility
+  (@oliver-butterley);
+* `#[verify::test]` lets Rust unit tests be translated and checked (@sonmarcho);
 * @Nadrieril reworked the internal representation of trait methods and default methods.
 
 **Lean tactics and proofs**
-* `progress` was renamed to `step`, with deprecation aliases, and gained `step* n`, names taken from `let`-bindings, and `∃` in post-conditions (@sonmarcho);
-* Specifications can be written as Hoare triples `e ⦃ x => P ⦄` (@sonmarcho, @andricicezar);
-* `step` discharges preconditions with `grind` and the grind state is threaded for performance (@R1kM, @sonmarcho);
+* `progress` was renamed to `step`;
+  it is now possible to use syntax `step* n` to control the number of steps performed
+  by `step*`;
+  the name inference for the variables introduced by `step` has been improved
+  (@sonmarcho, @mpenciak)
+* Specifications can be written using a special notation `e ⦃ x => P ⦄` (@sonmarcho,
+  @andricicezar);
+* `step` discharges preconditions with `grind` and the grind state is threaded for
+  performance (@R1kM, @sonmarcho);
 * @mpenciak added post-condition inference and a new `do` elaborator;
-* @abentkamp generates `mvcgen` specs from `@[step]` theorems, and allowed divergence for partial correctness;
-* @jeprinz added registrable specification predicates with a partial-fixpoint induction tactic, and coinductive ITrees; @andricicezar generalised `step` to registered specifications, let specs register their own discharge tactic, and added generic weakest preconditions for ITrees;
-* @sonmarcho added `ring_eq_nf`, `fapply`/`fexact`, `split_disjs` and bit-vector helpers, and extended `bvify`, `simp_scalar` and `simp_lists`;
-* @sonmarcho added the `#decompose` command, documented by @mpenciak.
+* `mvcgen` specs can now be derived from `@[step]` theorems (@abentkamp)
+* we added support for diverging functions (@jeprinz)
+* we're adding support for effectful operations such as raw pointers and concurrency;
+  as a first step, we now use a monad based on interaction trees (@jeprinz)
+* @sonmarcho added the `#decompose` command
 
 **Standard library models**
-* Iterators: slices, arrays, `Vec`s, ranges, `Chars` and `ChunksExact`, and the `StepBy`, `Enumerate`, `Take`, `Rev`, `Map` and `Zip` adapters (@R1kM, @sonmarcho), plus `TakeWhile` and `next_back` for `slice::Iter` (@jmchapman);
-* Models are declared with `@[rust_*]` attributes in Lean, from which the extraction tables are generated, which makes adding models much easier (@sonmarcho);
-* Many new models: `Option::map`, `Option::is_some_and`, `bool::then` and `Result::unwrap_or` (@tellocam); `Result::map`, `core::array::from_fn`, `div_ceil`, `Vec::is_empty`, `impl Borrow<T> for T` and `IntoIterator for &mut [T; N]` (@oliver-butterley); overflowing arithmetic, `BITS` and `Option` methods (@lotzk); xor and negation (@msprotz); big-endian byte conversions (@remix7531); shift specs (@abentkamp); `is_power_of_two` (@jmchapman);
-* The `PartialOrd` and `Ord` models were fixed (@mennanov, @abentkamp, @tellocam); the `alloc` models live in their own folder (@andricicezar), and `Result` has a `Repr` instance (@TitiSkywalker).
+* Many more models for the Rust standard library, including for iterators and iterator
+  transformers, and various fixes
+* Models are declared in OCaml directly: the Lena models are annotated with `@[rust_*]`
+  attributes in Lean, from which we automatically generate the corresponding
+  mapping (@sonmarcho); we intend to add support for `.toml` file in the future
 
 **Lean, releases and documentation**
-* The Lean toolchain went from v4.19.0 to v4.36.0-rc2 (@R1kM, @oliver-butterley and others);
-* The Lean library migrated to the Lean module system (@oliver-butterley, @sonmarcho);
-* Prebuilt releases are published on GitHub for Linux and macOS, including a precompiled Lean library (@joshlf, @Nadrieril, @jswrenn);
-* There is a documentation landing page and issue templates (@oliver-butterley), a PR template, and skill files for AI agents (@sonmarcho);
-* `dune-project` now specifies its dependencies (@LebedevRI), and OCaml 5.2 and 5.3 are supported (@msprotz); plus regular Charon updates and release and nix fixes (@Nadrieril, @N1ark).
+* We do our best to keep our dependency on Lean up to date.
+  The Lean toolchain went from v4.19.0 to v4.36.0-rc2.
+* The Lean library migrated to the Lean module system (@oliver-butterley);
+* Prebuilt releases are published on GitHub for Linux and macOS, including a precompiled
+  Lean library (@joshlf, @Nadrieril, @jswrenn);
+* There is a documentation landing page and issue templates (@oliver-butterley), a PR
+  template, and skill files for AI agents (@sonmarcho);
+* `dune-project` now specifies its dependencies (@LebedevRI), and OCaml 5.2 and 5.3 are
+  supported (@msprotz); plus regular Charon updates and release and nix fixes (@Nadrieril,
+  @N1ark).
