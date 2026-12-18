@@ -6,9 +6,9 @@ categories: newsletter
 ---
 ## Newsletters are back!
 
-The last issue of this newsletter went out in July 2025, fifteen issues later we're back. 
+The last issue of this newsletter went out in July 2025, fifteen issues later we're back!
 
-The projects have been accelerating whilst the newsletter was sidelined. 
+The projects have greatly accelerated over the last year and a half.
 
 ![Lines of code at the end of each month for Charon and for Aeneas, split into its OCaml translator and its Lean library]({{ "/assets/newsletter/2026-11/lines-of-code.svg" | relative_url }})
 
@@ -16,13 +16,18 @@ During this period, Aeneas went from 365 to 885 merged pull requests and from 98
 
 ![Cumulative issues closed and pull requests merged for Aeneas and Charon]({{ "/assets/newsletter/2026-11/issues-and-prs.svg" | relative_url }})
 
-Aeneas has also been used to verify more and more projects, including: 
+During that period, Aeneas has established itself as a cornerstone of Rust verification. Some project highlights:
 - Microsoft's Rust cryptography in [SymCrypt](https://www.microsoft.com/en-us/research/blog/verifying-rust-cryptography-in-symcrypt-from-standards-to-code/), 
 - The Signal protocol and its Rust implementation ([Signal Shot](https://leodemoura.github.io/blog/2026-4-20-signal-shot-the-platform-is-ready/)),
 - A new Lean kernel written in Rust [con-ron](https://leodemoura.github.io/blog/2026-10-15-lean-now-ships-with-verified-kernels/). 
 
+And Charon has transformed from being a specialized tool for the needs of Aeneas to a robust and
+general MIR extractor fit for use across the ecosystem. Its main new use is the
+[Soteria](https://dl.acm.org/doi/10.1145/3808306) tool (currently closed-source), which was built on
+top of Charon and rivalizes with Kani and Miri in performance and correctness.
+
 This issue covers everything since the last one, from July 2025 to the first week
-of November 2026. From now on we'll go back to monthly updates.
+of November 2026. From now on we will aim for monthly updates.
 
 ## Highlights
 
@@ -36,71 +41,94 @@ of November 2026. From now on we'll go back to monthly updates.
 * **Lean module system.** The Lean library now uses the Lean module system (@oliver-butterley), and the Lean toolchain went from v4.19.0 to v4.36.0-rc2.
 
 ### Charon
-* **The entire standard library.** In June 2026 Charon reached a milestone: it can now [translate the entire Rust standard library](https://github.com/AeneasVerif/charon/issues/863) (`core`, `alloc` and `std`), with only `async` code still unsupported (@Nadrieril);
+* **Can extract the standard library.** In June 2026 Charon reached a milestone: it can now [translate the entire Rust standard library](https://github.com/AeneasVerif/charon/issues/863) (`core`, `alloc` and `std`) in polymorphic mode without errors, with only `async` code still unsupported;
 * **Performance.** Charon has become dramatically faster over the past year, and its performance is now [benchmarked on every commit](https://aeneasverif.github.io/charon/bench/) (@Nadrieril, @N1ark);
-* **Trait objects.** `dyn Trait` is no longer opaque: vtables are explicit structs and values, with method shims, dynamic dispatch, upcasting and drop shims (@Nadrieril, @ssyram, @N1ark);
-* **Monomorphisation** was reworked on top of hax, and `--monomorphize-mut` monomorphises only the items instantiated with `&mut` (@Nadrieril, @Sam-Ni);
-* **Layouts and constants.** Layouts now record what the Rust Reference guarantees rather than what a single rustc run chose, and constants and statics can be evaluated to values (@Nadrieril, @N1ark);
-* **Drops.** Drop glue is translated, including for polymorphic types, with a choice of drop semantics (@Nadrieril, @ssyram);
-* **Charon is now beta.** It has a [manual](https://aeneasverif.github.io/charon/manual), with a FAQ, examples and a guide to running it on Rust-for-Linux, and prebuilt nightly binaries are published on GitHub for Linux and macOS (@Nadrieril, @joshlf, @N1ark).
+* **Trait objects.** `dyn Trait` is no longer opaque: vtables are represented as explicit structs and values (@Nadrieril, @ssyram, @N1ark);
+* **Monomorphisation** was overhauled and integrated into [our rustc frontend](https://aeneasverif.github.io/charon/manual/internals/frontend.html) to guarantee that normalization and resolution matches rustc (@Nadrieril);
+* **Constants.** Constants and statics have been reworked from the ground up to support optional evaluation, correct sharing, and track important details like provenance and uninitialized bytes (@Nadrieril, @N1ark);
+* **Drops.** Charon can translate the complete information needed to track drops in polymorphic code: it's attached to the Destruct trait, and the logic for each type declaration is reified into a generated trait impl for the ADT (@Nadrieril, @ssyram);
+* **MiniRust translation.** Charon can translate its output to MiniRust, making it possible to use Charon to evaluate the MIR of a program.
+* **Miri Evaluation.** Soteria runs on the whole Miri test suite, which validates that Charon's translation is correct and complete, and was the motivation for many enhancements.
+* **Charon is now in beta.** Charon has reached sufficient coverage and robustness that we deem it widely usable. Documentation is in progress, and it is still evolving rapidly however. Work is ongoing to clarify the semantics of its output language; as that settles so will the AST, and we could then envision a 1.0 release. (@Nadrieril, @N1ark).
 
-## Charon
+## Detailed breakdown:
+
+### Charon
 
 **Translation coverage**
-* @Nadrieril added support for GATs, all built-in traits, thread locals, inline assembly (first bare-bones, then the contents of `asm` blocks), non-Rust function-pointer ABIs, pattern types, `TypeId`, items defined inside function bodies and matching on `char`;
-* Closures, function items and function pointers now get generated `Fn*` impls, and closure lifetimes are tracked properly (@Nadrieril);
-* Unsized types are better supported, with pointer metadata on unsize coercions (@ssyram) and an improved unsizing algorithm for `Rc` and similar types (@N1ark);
-* @N1ark added more information to the AST: unsafe and negative trait declarations and impls, mutability and safety of statics, `extern` items, `#[export_name]`, `#[link_section]`, and `asm!` versus `naked_asm!`;
+* We added support for GATs, all built-in traits, thread locals, inline assembly, non-Rust function-pointer ABIs, pattern types, `TypeId`, `extern` items, and more.
+* Closures, function items and function pointers now get generated `Fn*` impls (@Nadrieril);
+* Unsized types are fully supported, with pointer metadata and coercions made explicit (@ssyram, @N1ark);
 * @Nadrieril added a translation from Charon's output to MiniRust.
 
 **Traits, generics and monomorphisation**
-* Monomorphisation now runs through hax and the old pass is gone; `--monomorphize-mut` partially monomorphises `&mut` instantiations; `dyn Trait` and trait aliases work in mono mode (@Nadrieril, @Sam-Ni). Mono mode now avoids polymorphic items as much as possible and keeps closure bodies called by opaque code (@port8080);
-* Trait associated items were reworked: methods and associated items are identified by ids rather than names, method signatures live in the trait declaration, trait references are normalised, and `--remove-associated-types` became `--lift-associated-types` (@Nadrieril);
-* @Nadrieril added `--remove-adt-clauses` and `--remove-unused-clauses`;
-* Vtables are explicit structs and values, with method shims, dispatch, upcasting, drop shims and vtables for built-in traits (@Nadrieril, @ssyram), and @N1ark fixed higher-ranked vtables, by-value `self` receivers and `Fn*` vtables, and made vtables lazy.
+* Monomorphisation now runs through the rustc frontend instead of after translation; this guarantees we match rustc (@Nadrieril, @Sam-Ni);
+* Trait associated items were reworked: methods and associated items are identified by ids rather than names, method signatures live in the trait declaration, and we no longer have dummy `FunDecl`s for method definitions (@Nadrieril);
+* We added `--remove-adt-clauses` and `--remove-unused-clauses` simplification passes;
+* Vtables are now represented as explicit structs and values: every dyn-compatible trait generates a vtable struct, every impl a value of that struct. Pointer metadata is tracked explicitly when a borrow is taken. (@Nadrieril, @ssyram, @N1ark).
 
 **Lifetimes**
-* Body lifetimes get best-effort unification, lifetime mutability is tracked, variance is translated and implied outlives bounds are made explicit (@Nadrieril); @N1ark added `--erase-body-lifetimes`;
-* Higher-ranked clauses are now instantiated, `Region::Lub` replaces type-outlives predicates, and inferred lifetimes from typeck are plumbed through correctly (@Nadrieril).
+* We now represent higher-ranked trait proofs, even though we mostly don't infer their arguments yet.
+* Inferred outlives are represented explicitly, even inside binders.
+* We unified region and type outlives to simplify reasoning about outlives.
+* Instead of erased lifetimes we use body-existential lifetimes inside bodies, with best-effort unification to have them flow through e.g. trait proofs.
+* We've made progress on representing tricky lifetime inheritance such as inline constants inside closures being able to use closure inferred lifetimes.
 
 **Drops**
-* Drop glue is translated for polymorphic types as a `drop_glue` intrinsic with a body, there are two drop semantics with `--precise-drops`, a flag undoes drop elaboration, and built-in types get `Drop` impls (@Nadrieril); drops are a ULLBC terminator and can be desugared into calls (@ssyram).
+* We have complete drop glue information in polymorphic mode!
+* Drop glue is represented as a method on `Destruct` that every ADT implements, and we retrieve that logic from rustc.
+* We generate these impls for built-in types like arrays/slices as well.
+* Drop elaboration can be turned on or off.
+* `Destruct` can optionally be added to every generic parameter so that tracking what drop glue code gets run works exactly like for a normal trait. 
+* This can all be combined: passing `--precise-drops --desugar-drops` removes any need to special case drops: they are desugared to a normal method call, passed via trait clauses and with explicit impls just like any other trait.
 
-**Constants, layouts and targets**
-* @N1ark reworked constants: globals are places, there are new constant kinds for function pointers, slices and calls, constant references carry metadata, and `--consts=values|initializers` evaluates constants where possible. Most recently `rustc_const_uneval` keeps constants unevaluated where possible, which brought support for `TypeId` and `VTable` provenance, nested statics, `#[linkage]` statics, provenance-less wide pointers and projections in constant references;
-* Layouts record what is guaranteed by the Rust Reference, `size_of`, `align_of` and `offset_of` became constants, and guaranteed layouts are tested with a layout fuzzer (@Nadrieril, @N1ark); `--print-layouts` displays them (@N1ark);
-* Target information grew: per-target layouts, scalars and `#[repr]` options (@firefighterduck), and target parsing, target families, `repr(simd)`, union padding and linker magic (@N1ark);
-* Multi-target translation (`--targets`) merges the results for several targets into one file (@Nadrieril, @sonmarcho).
+**Constants**
+* Constants have three modes: `value` mode evaluates them to a structured value; `initializer` mode (the default) keeps their definition as an initializer function; and `bytes` evaluated them to a list of bytes (including uninit and provenance tracking), following MiniRust's representation.
+* Constants were reworked in depth: places can include globals, all allocations get a global item, we infer types for anonymous globals, we support `TypeId`, function pointers, unsized types, vtables, and more, and the logic was factored out into a new `rustc_const_uneval` helper crate.
+* We support arbitrary pointers to globals: e.g. referencing a subfield of a static value is correctly recognized.
+
+**Layouts**
+* Layouts now record both what is guaranteed by the Rust Reference and (for monomorphic types) what rustc chose for this run. We use a small constraint language to express constraints on a layout.
+* The computed layout guarantees are tested with a layout fuzzer.
+
+**Targets**
+* Target and layout information includes more information, as needed to match Miri's precision in finding UB: `repr` options, scalar alignment, union padding and some linker magic.
+* Charon supports multi-target translation (`--targets`), which translates the crate once for every target and merges the resulting files into one. The result looks just like the normal output of charon, with target-independent items merged into one and target-dependent items duplicated and target-conditional logic inserted where needed.
 
 **Control flow and bodies**
-* @Nadrieril reworked control-flow reconstruction, with Relooper as an alternative algorithm, better loop exits and a new representation of switches;
-* Promoted MIR is used by default, unwinding information reaches LLBC, and every local gets a `StorageDead` (@Nadrieril), with `--deallocate-all-locals` (@N1ark);
-* Reads are now distinguished from copies, and user type annotations have a new representation (@Nadrieril).
+* Control-flow reconstruction was reworked and now includes an alternative algorithm that guarantees no code duplication based on the "Beyond Relooper" standard algorithm.
+* Promoted MIR is used by default, and elaborated/optimized MIR is supported.
+* We now keep full unwinding information.
+* Most transformation passes were made optional; the default translation is now minimally different from the received MIR.
 
 **Choosing what to translate**
-* New ways to pick entry points: start-from patterns, `--start-from-attribute`, `--start-from-pub` and `--start-from-if-exists`, and the `verify::opaque`, `verify::exclude` and `verify::test` attributes (@Nadrieril, @N1ark, @sonmarcho);
+* Charon gained many new ways to select the entrypoints from which to start translation: `--start-from=<pattern>`, `--start-from-if-exists=<pattern>`, `--start-from-attribute=<attr>` and `--start-from-pub`;
 * Per-crate configuration moved from `Charon.toml` into `[package.metadata.charon]` in `Cargo.toml` (@oliver-butterley).
 
 **Usability**
-* CLI options and defaults were reworked, and wrong options are no longer silently accepted; there are new commands `charon version`, `charon toolchain-version` and `charon print-sysroot` (@Nadrieril, @N1ark);
-* New options `--no-code-duplication` (@port8080), and rerunning cargo for selected crates only while keeping dependencies cached (@youknowone);
-* Charon uses a full-MIR sysroot by default, works in cargo workspaces, and several versions can run side by side (@Nadrieril, @maximebuyse, @JoJoDeveloping);
-* There are presets for consumers: `aeneas`, `eurydice`, `soteria`, `fast` and `raw-mir`.
+* CLI options and defaults were reworked, and wrong options are no longer silently accepted;
+* There are new commands `charon version`, `charon toolchain-version` and `charon print-sysroot`;
+* Fixed a long-term bug where crates in the same workspace would get incorrectly cached by cargo and not translated (@youknowone);
+* Charon now uses a custom sysroot with MIR for all bodies by default now, following Miri. This allows translating all std functions.
 
 **AST, output and Charon-ML**
-* Many AST names were made consistent (@EschericHya), arrays and slices are real types and built-in ADTs get a type declaration (@N1ark);
-* The output is smaller: types are hash-consed, serialisation is deduplicated, and a binary format is available (@Nadrieril, @N1ark);
-* Charon-ML has new JSON deserialisation and printers aligned with the Rust ones (@N1ark), is faster and supports hashing (@N1ark), and has new helpers and visitors (@sonmarcho).
+* The AST was cleaned up to have more idiomatic names and better documentation.
+* Hash-consing was added and significantly reduced memory usage and speed. Serialization cleverly
+  reuses that deduplication, also making output files much smaller.
+* The `postcard` format is available as an alternative to the `json` output when serialization performance is needed. Both Rust and OCaml backends support it.
+* `charon-ml` now has a pretty-printer that exactly matches the Rust one.
+* `charon-ml` also got some speed improvements.
 
 **Infrastructure, docs and community**
-* @Nadrieril merged the hax frontend into the Charon repository, which removes a cross-repository dependency;
-* Prebuilt nightly binaries are published on GitHub releases (@joshlf, @Nadrieril), for Linux x86_64 and aarch64 (@erickt) and macOS, and run on older glibc (@abentkamp); `charon-lib` builds on stable Rust;
-* Charon is now beta software, with a [manual](https://aeneasverif.github.io/charon/manual), FAQ, examples and a guide for Rust-for-Linux (@Nadrieril, @N1ark);
-* @Nadrieril added a Zulip bot that runs Rust snippets through Charon;
-* Testing grew a rustc ui-test harness, a popular-crates harness and benchmarks; @Opale is now listed among the crate authors;
-* Various improvements and bug fixes, including from @MantasBaksys, @G26karthik, @jdonszelmann and @sanxiyn, and a faster CI.
+* We used to share a lot of the rustc code with the `hax` project. As our needs diverged, the frontend of `hax` was forked and copied into Charon, then incrementally reworked to match Charon's needs.
+* Prebuilt binaries are published daily via GitHub releases (@joshlf, @Nadrieril, @erickt, @abentkamp);
+* We now run Charon weekly on the rustc test-suite to find crashes early.
+* Charon is benchmarked on every commit on two projects, which we use to keep performance in check.
+* `charon-lib` builds on stable Rust;
+* Charon is now considered robust enough for wide use, and was labeled "in beta". It is still evolving rapidly.
+* Many, many bugfixes and other improvements.
 
-## Aeneas
+### Aeneas
 
 **Symbolic execution and translation**
 * @sonmarcho significantly reworked the translation and in particular the joins
